@@ -415,8 +415,11 @@ GLOSSARY = (
     ("the nether", "เนเธอร์"),
     ("nether", "เนเธอร์"),
     ("end portal", "พอร์ทัลดิเอ็นด์"),
+    ("the end dimension", "มิติเดอะเอ็นด์"),
+    ("end dimension", "มิติเดอะเอ็นด์"),
+    ("the end island", "เกาะเดอะเอ็นด์"),
+    ("the end portal", "พอร์ทัลเดอะเอ็นด์"),
     ("ender dragon", "มังกรเอนเดอร์"),
-    ("the end", "เดอะเอ็นด์"),
     ("end city", "เอนด์ซิตี้"),
     ("ender pearl", "เอนเดอร์เพิร์ล"),
     ("ender chest", "เอนเดอร์เชสต์"),
@@ -468,7 +471,6 @@ GLOSSARY = (
     ("spawn point", "จุดเกิด"),
     ("spawner", "สปอว์เนอร์"),
     ("respawn", "เกิดใหม่"),
-    ("spawn", "จุดเกิด"),
     ("chunk", "ชังก์"),
     ("chunks", "ชังก์"),
     ("biome", "ไบโอม"),
@@ -509,7 +511,6 @@ GLOSSARY = (
     ("server", "เซิร์ฟเวอร์"),
     ("servers", "เซิร์ฟเวอร์"),
     ("stream", "สตรีม"),
-    ("live", "ไลฟ์"),
     ("streamer", "สตรีมเมอร์"),
     ("viewers", "ผู้ชม"),
     ("subscriber", "ผู้ติดตาม"),
@@ -528,23 +529,6 @@ GLOSSARY = (
     # People and places that appear in this kind of video. Mapping a name to itself keeps it
     # out of the engine's reach even at the start of a sentence, where capitalisation alone
     # proves nothing.
-    ("unstable", "Unstable"),
-    ("wemmbu", "Wemmbu"),
-    ("jaden", "Jaden"),
-    ("sneegsnag", "Sneegsnag"),
-    ("kaden", "Kaden"),
-    ("marvin", "Marvin"),
-    ("spoke", "Spoke"),
-    ("mapic", "Mapic"),
-    ("citadel", "Citadel"),
-    ("leo", "Leo"),
-    ("eldrich", "Eldrich"),
-    ("eggchan", "Eggchan"),
-    ("gallowser", "Gallowser"),
-    ("horus", "Horus"),
-    ("athenium", "Athenium"),
-    ("farlands", "Farlands"),
-    ("smp", "SMP"),
 )
 
 
@@ -610,6 +594,20 @@ def mask_names(text: str, mapping: dict[str, str]) -> str:
     return "".join(pieces)
 
 
+# Proper nouns. Matched exactly, because the lower case of a name is usually an ordinary
+# English word: "spoke" is a verb, "unstable" is an adjective.
+NAMES = (
+    "Unstable", "Wemmbu", "Weimoo", "Jaden", "Sneegsnag", "Kaden", "Marvin", "Spoke",
+    "Mapic", "Citadel", "Leo", "Eldrich", "Eggchan", "Gallowser", "Horus", "Athenium",
+    "Farlands", "SMP",
+)
+
+NAME_RE = re.compile(
+    "|".join(r"\b" + re.escape(name) + r"\b"
+             for name in sorted(NAMES, key=len, reverse=True))
+)
+
+
 class Glossary:
     """Masks known terms before translation and puts the preferred Thai back after.
 
@@ -639,6 +637,7 @@ TERMS = Glossary(GLOSSARY)
 def mask_text(text: str) -> tuple[str, dict[str, str]]:
     mapping: dict[str, str] = {}
     value = mask_names(text, mapping)
+    value = NAME_RE.sub(lambda match: token_for(mapping, match.group(0)), value)
     value = TERMS.mask(value, mapping)
     return value, mapping
 
@@ -681,7 +680,7 @@ def polish(text: str) -> str:
 # Every change to the glossary or the polish rules must invalidate the cache, otherwise a
 # phone keeps reading answers the old rules produced. The tag hashes the rules so that
 # cannot be forgotten.
-RULES_VERSION = "2019.6"
+RULES_VERSION = "2019.7"
 RULES_TAG = RULES_VERSION + "-" + hashlib.sha1(
     repr((GLOSSARY, POLISH)).encode("utf-8")
 ).hexdigest()[:10]

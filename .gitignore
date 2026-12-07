@@ -1,0 +1,7 @@
+thai_cache.sqlite3
+thai_cache.sqlite3-journal
+out_th.txt
+srv.log
+srv.err
+__pycache__/
+*.pyc

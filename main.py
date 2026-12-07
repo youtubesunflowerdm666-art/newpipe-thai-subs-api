@@ -36,6 +36,19 @@ PORT = int(os.environ.get("PORT", "8080"))
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
 DEFAULT_TARGET = os.environ.get("DEFAULT_TARGET", "th")
 
+
+def resolve_port() -> tuple[int, str]:
+    """Panels hand out the port through their own variable, not always through PORT.
+
+    Pterodactyl style hosts use SERVER_PORT, most other hosts use PORT. Reading the panel
+    variable first means the service binds the port the proxy actually forwards to.
+    """
+    for name in ("SERVER_PORT", "PORT", "SERVER_PORT_OVERRIDE"):
+        value = os.environ.get(name, "").strip()
+        if value.isdigit():
+            return int(value), name
+    return 8080, "default"
+
 MAX_SEGMENTS = 120
 MAX_SEGMENT_CHARS = 400
 MAX_TOTAL_CHARS = 20000
@@ -430,7 +443,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802
-        if self.path.rstrip("/") in ("", "/health"):
+        route = self.path.rstrip("/")
+        if route in ("", "/health", "/healthz"):
             self._send(200, {
                 "ok": True,
                 "service": "thai-subs-api",
@@ -510,12 +524,18 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> None:
     global CACHE
     CACHE = Cache(CACHE_PATH)
+    port, source = resolve_port()
     log(f"cache ready with {CACHE.count()} entries at {CACHE_PATH.resolve()}")
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    server.daemon_threads = True
-    log(f"listening on 0.0.0.0:{PORT}")
+    log(f"listening on 0.0.0.0:{port} (from {source})")
     log(f"token protection {'on' if API_TOKEN else 'off'}")
-    server.serve_forever()
+    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    server.daemon_threads = True
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        log("stopping")
+    finally:
+        server.server_close()
 
 
 if __name__ == "__main__":

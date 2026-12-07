@@ -68,7 +68,8 @@ python smoke_test.py http://127.0.0.1:8080
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PORT` | `8080` | port to bind, set by the host |
+| `SERVER_PORT` | unset | port the panel forwards to; checked before `PORT` |
+| `PORT` | `8080` | port to bind when the host has no `SERVER_PORT` |
 | `API_TOKEN` | empty | when set, requests need `Authorization: Bearer <token>` |
 | `CACHE_PATH` | `thai_cache.sqlite3` | where the translation cache lives |
 | `DEFAULT_TARGET` | `th` | target language when the request omits `to` |

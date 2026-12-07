@@ -375,6 +375,14 @@ def bing_request(text: str, target: str) -> str:
         },
     )
     document = json.loads(raw.decode("utf-8"))
+    # ttranslatev3 answers with an array when it accepts the request and an object when it
+    # refuses it, so both shapes have to be read.
+    if isinstance(document, list):
+        if not document:
+            raise EngineUnavailable("bing returned an empty array")
+        document = document[0] if isinstance(document[0], dict) else {}
+    if not isinstance(document, dict):
+        raise EngineUnavailable("bing returned an unexpected shape")
     if document.get("statusCode") not in (None, 200):
         with _bing_lock:
             _bing_session = {}
@@ -396,6 +404,287 @@ def mymemory_translate(text: str, target: str) -> str:
     if not value or "MYMEMORY WARNING" in value.upper():
         raise EngineUnavailable("mymemory returned no translation")
     return html.unescape(value)
+
+
+# --------------------------------------------------------------------------- glossary
+
+GLOSSARY_VERSION = "4"
+# Terms a Thai viewer expects to hear as they are, not as the literal dictionary word.
+# Longest first, because the alternation is matched left to right.
+GLOSSARY = (
+    ("the nether", "เนเธอร์"),
+    ("nether", "เนเธอร์"),
+    ("end portal", "พอร์ทัลดิเอ็นด์"),
+    ("ender dragon", "มังกรเอนเดอร์"),
+    ("the end", "เดอะเอ็นด์"),
+    ("end city", "เอนด์ซิตี้"),
+    ("ender pearl", "เอนเดอร์เพิร์ล"),
+    ("ender chest", "เอนเดอร์เชสต์"),
+    ("enderman", "เอนเดอร์แมน"),
+    ("redstone", "เรดสโตน"),
+    ("hardcore mode", "โหมดฮาร์ดคอร์"),
+    ("hardcore", "ฮาร์ดคอร์"),
+    ("survival mode", "โหมดเอาชีวิตรอด"),
+    ("creative mode", "โหมดสร้าง"),
+    ("spectator mode", "โหมดผู้ชม"),
+    ("game mode", "โหมดเกม"),
+    ("speedrun", "สปีดรัน"),
+    ("world record", "สถิติโลก"),
+    ("shulker box", "กล่องชัลเกอร์"),
+    ("shulker", "ชัลเกอร์"),
+    ("totem of undying", "โทเท็มอมตะ"),
+    ("golden apple", "แอปเปิลทองคำ"),
+    ("enchanted golden apple", "แอปเปิลทองคำร่ายเวท"),
+    ("netherite", "เนเธอไรต์"),
+    ("obsidian", "ออบซิเดียน"),
+    ("blackstone", "หินดำ"),
+    ("netherrack", "เนเธอร์แร็ก"),
+    ("glowstone", "โกลว์สโตน"),
+    ("quartz", "ควอตซ์"),
+    ("emerald", "มรกต"),
+    ("diamond", "เพชร"),
+    ("lapis", "ลาพิส"),
+    ("iron golem", "โกเลมเหล็ก"),
+    ("snow golem", "โกเลมหิมะ"),
+    ("wither", "วิทเธอร์"),
+    ("blaze", "เบลซ"),
+    ("ghast", "แกสต์"),
+    ("piglin", "พิกลิน"),
+    ("hoglin", "ฮอกลิน"),
+    ("strider", "สไตรเดอร์"),
+    ("guardian", "การ์เดียน"),
+    ("pillager", "พิลเลเจอร์"),
+    ("ravager", "ราเวเจอร์"),
+    ("vex", "เวกซ์"),
+    ("evoker", "อีโวเกอร์"),
+    ("witch", "แม่มด"),
+    ("creeper", "ครีปเปอร์"),
+    ("zombie", "ซอมบี้"),
+    ("skeleton", "สเกเลตัน"),
+    ("spider", "แมงมุม"),
+    ("villager", "ชาวบ้าน"),
+    ("villagers", "ชาวบ้าน"),
+    ("trading hall", "ห้องค้าขาย"),
+    ("spawn point", "จุดเกิด"),
+    ("spawner", "สปอว์เนอร์"),
+    ("respawn", "เกิดใหม่"),
+    ("spawn", "จุดเกิด"),
+    ("chunk", "ชังก์"),
+    ("chunks", "ชังก์"),
+    ("biome", "ไบโอม"),
+    ("seed", "ซีด"),
+    ("resource pack", "รีซอร์สแพ็ก"),
+    ("shader", "เชเดอร์"),
+    ("modpack", "มอดแพ็ก"),
+    ("mods", "มอด"),
+    ("mod", "มอด"),
+    ("griefing", "ก่อกวน"),
+    ("griefed", "ถูกก่อกวน"),
+    ("grief", "ก่อกวน"),
+    ("mobs", "ม็อบ"),
+    ("mob", "ม็อบ"),
+    ("raid", "ตีฐาน"),
+    ("raids", "ตีฐาน"),
+    ("enchantment", "ร่ายเวท"),
+    ("enchant", "ร่ายเวท"),
+    ("enchanting table", "โต๊ะร่ายเวท"),
+    ("anvil", "ทั่ง"),
+    ("crafting table", "โต๊ะคราฟต์"),
+    ("furnace", "เตาเผา"),
+    ("smelting", "หลอม"),
+    ("mining", "ขุด"),
+    ("lava", "ลาวา"),
+    ("portal", "พอร์ทัล"),
+    ("beacon", "บีคอน"),
+    ("elytra", "อีลิทรา"),
+    ("trident", "ไทรเดนต์"),
+    ("potion", "น้ำยา"),
+    ("potions", "น้ำยา"),
+    ("durability", "ความทนทาน"),
+    ("hunger bar", "แถบความหิว"),
+    ("experience", "ค่าประสบการณ์"),
+    ("levels", "เลเวล"),
+    ("base", "ฐาน"),
+    ("bases", "ฐาน"),
+    ("server", "เซิร์ฟเวอร์"),
+    ("servers", "เซิร์ฟเวอร์"),
+    ("stream", "สตรีม"),
+    ("live", "ไลฟ์"),
+    ("streamer", "สตรีมเมอร์"),
+    ("viewers", "ผู้ชม"),
+    ("subscriber", "ผู้ติดตาม"),
+    ("clip", "คลิป"),
+    ("montage", "มอนทาจ"),
+    ("player", "ผู้เล่น"),
+    ("players", "ผู้เล่น"),
+    ("pvp", "PvP"),
+    ("pve", "PvE"),
+    ("nerf", "เนิร์ฟ"),
+    ("buff", "บัฟ"),
+    ("lag", "แลค"),
+    ("ping", "ปิง"),
+    ("meta", "เมต้า"),
+    ("gg", "GG"),
+    # People and places that appear in this kind of video. Mapping a name to itself keeps it
+    # out of the engine's reach even at the start of a sentence, where capitalisation alone
+    # proves nothing.
+    ("unstable", "Unstable"),
+    ("wemmbu", "Wemmbu"),
+    ("jaden", "Jaden"),
+    ("sneegsnag", "Sneegsnag"),
+    ("kaden", "Kaden"),
+    ("marvin", "Marvin"),
+    ("spoke", "Spoke"),
+    ("mapic", "Mapic"),
+    ("citadel", "Citadel"),
+    ("leo", "Leo"),
+    ("eldrich", "Eldrich"),
+    ("eggchan", "Eggchan"),
+    ("gallowser", "Gallowser"),
+    ("horus", "Horus"),
+    ("athenium", "Athenium"),
+    ("farlands", "Farlands"),
+    ("smp", "SMP"),
+)
+
+
+TOKEN_RE = re.compile(r"ZX(\d+)XZ")
+NAME_PATTERN = re.compile(r"\b[A-Z][a-zA-Z0-9_]{1,15}\b")
+
+# Capitalised words that are ordinary English. Masking those would only make the sentence
+# harder for the engine to read.
+NAME_COMMON = frozenset({
+    "a", "an", "the", "i", "we", "you", "he", "she", "it", "they", "this", "that",
+    "these", "those", "there", "here", "what", "when", "where", "who", "why", "how",
+    "and", "but", "or", "so", "because", "if", "then", "than", "now", "just", "not",
+    "one", "two", "three", "four", "five", "first", "last", "next", "day", "days",
+    "night", "time", "times", "everything", "everyone", "nothing", "something",
+    "someone", "somebody", "nobody", "everybody", "anyone", "people", "money", "food",
+    "water", "game", "games", "world", "way", "thing", "things", "place", "still",
+    "even", "only", "also", "very", "much", "many", "good", "bad", "best", "worst",
+    "real", "true", "sure", "okay", "ok", "yes", "no", "god", "mom", "dad", "mum",
+    "guy", "guys", "man", "men", "boy", "girl", "minecraft", "youtube", "discord",
+    "twitch", "english", "thai", "yeah", "wow", "hey", "hi", "oh", "ah",
+    # Speech filler and sentence openers. Capitalised, but never a name.
+    "wait", "yo", "dude", "um", "uh", "bro", "well", "hello", "huh", "whoa", "maybe",
+    "really", "nice", "sorry", "whatever", "do", "does", "did", "is", "are", "was",
+    "were", "let", "like", "look", "my", "should", "would", "could", "of", "all",
+    "some", "any", "every", "never", "always", "again", "okay", "alright", "right",
+    "now", "hey", "hmm", "nope", "yep", "see", "come", "go", "got", "get", "make",
+})
+
+SENTENCE_END = frozenset(".!?\"'()[]:;-*")
+
+
+def token_for(mapping: dict[str, str], value: str) -> str:
+    """Reuses the token already assigned to a value, so one sentence has one entry per term."""
+    for token, existing in mapping.items():
+        if existing == value:
+            return token
+    token = f"ZX{len(mapping)}XZ"
+    mapping[token] = value
+    return token
+
+
+def mask_names(text: str, mapping: dict[str, str]) -> str:
+    """Hides capitalised words that are not ordinary English, so a translator cannot mangle them.
+
+    A word only counts as a name when it is capitalised in the middle of a sentence. At the
+    start of a sentence the capital proves nothing, and masking there would shred sentences.
+    """
+    pieces: list[str] = []
+    last = 0
+    for match in NAME_PATTERN.finditer(text):
+        word = match.group(0)
+        if word.lower() in NAME_COMMON:
+            continue
+        behind = match.start() - 1
+        while behind >= 0 and text[behind] == " ":
+            behind -= 1
+        if behind < 0 or text[behind] in SENTENCE_END:
+            continue
+        pieces.append(text[last:match.start()])
+        pieces.append(token_for(mapping, word))
+        last = match.end()
+    pieces.append(text[last:])
+    return "".join(pieces)
+
+
+class Glossary:
+    """Masks known terms before translation and puts the preferred Thai back after.
+
+    Sending ``nether`` to a translation engine returns the Buddhist hell. Replacing it with
+    an opaque token keeps the term out of the engine's reach, and the token comes back
+    untouched because there is nothing in it to translate.
+    """
+
+    def __init__(self, entries: tuple[tuple[str, str], ...]) -> None:
+        ordered = sorted(entries, key=lambda pair: -len(pair[0]))
+        self._regex = re.compile(
+            "|".join(r"\b" + re.escape(word) + r"\b" for word, _ in ordered),
+            re.IGNORECASE,
+        )
+        self._lookup = {word.lower(): value for word, value in ordered}
+
+    def mask(self, text: str, mapping: dict[str, str]) -> str:
+        def swap(match: re.Match) -> str:
+            return token_for(mapping, self._lookup[match.group(0).lower()])
+
+        return self._regex.sub(swap, text)
+
+
+TERMS = Glossary(GLOSSARY)
+
+
+def mask_text(text: str) -> tuple[str, dict[str, str]]:
+    mapping: dict[str, str] = {}
+    value = mask_names(text, mapping)
+    value = TERMS.mask(value, mapping)
+    return value, mapping
+
+
+def unmask_text(text: str, mapping: dict[str, str]) -> str:
+    return TOKEN_RE.sub(lambda match: mapping.get(match.group(0), match.group(0)), text)
+
+# A literal engine leaves these behind. They read as a machine in Thai.
+THAI_CLASS = "\u0e00-\u0e7f"
+SPACE_BETWEEN_THAI = re.compile("(?<=[" + THAI_CLASS + "])\\s+(?=[" + THAI_CLASS + "])")
+ARTICLE_BEFORE_THAI = re.compile(r"\b(?:a|an|the)\s+(?=[" + THAI_CLASS + "])",
+                                 re.IGNORECASE)
+THAI_PUNCTUATION_GAP = re.compile("\\s+(?=[\u0e2f\u0e46\u0e4c])")
+
+POLISH = (
+    ("นรกขุม", "เนเธอร์"),
+    ("โลกนรก", "เนเธอร์"),
+    ("เซิร์ฟเวอร์ไมน์คราฟต์", "เซิร์ฟเวอร์ Minecraft"),
+    ("ไมน์คราฟท์", "Minecraft"),
+    ("มัยน์คราฟต์", "Minecraft"),
+)
+
+
+def polish(text: str) -> str:
+    """Turns engine output into something a Thai speaker would write.
+
+    The engine keeps the spaces it put around every masked term, and it leaves the English
+    article in front of a Thai word. Thai has no articles and does not space between words,
+    so both have to go.
+    """
+    value = text
+    for source, target in POLISH:
+        value = value.replace(source, target)
+    value = ARTICLE_BEFORE_THAI.sub("", value)
+    value = SPACE_BETWEEN_THAI.sub("", value)
+    value = THAI_PUNCTUATION_GAP.sub("", value)
+    return value.strip()
+
+
+# Every change to the glossary or the polish rules must invalidate the cache, otherwise a
+# phone keeps reading answers the old rules produced. The tag hashes the rules so that
+# cannot be forgotten.
+RULES_VERSION = "2019.6"
+RULES_TAG = RULES_VERSION + "-" + hashlib.sha1(
+    repr((GLOSSARY, POLISH)).encode("utf-8")
+).hexdigest()[:10]
 
 
 # --------------------------------------------------------------------------- pipeline
@@ -499,17 +788,30 @@ def translate_missing(texts: list[str], target: str) -> tuple[list[str], str]:
 
 def translate(texts: list[str], target: str) -> dict:
     started = time.time()
-    cached = CACHE.get_many(target, texts)
+    # The glossary is part of the answer, so a change to it must not be served from the
+    # old cache entries.
+    cache_target = target + "@" + RULES_TAG
+    cached = CACHE.get_many(cache_target, texts)
     missing = [i for i in range(len(texts)) if i not in cached]
     engine = "cache"
 
     if missing:
-        pending = [texts[i] for i in missing]
-        translated, engine = translate_missing(pending, target)
-        pairs = list(zip(pending, translated))
-        CACHE.put_many(target, pairs)
-        for slot, value in zip(missing, translated):
-            cached[slot] = value
+        masked: list[str] = []
+        tables: list[dict[str, str]] = []
+        for index in missing:
+            value, table = mask_text(texts[index])
+            masked.append(value)
+            tables.append(table)
+
+        translated, engine = translate_missing(masked, target)
+        restored = [
+            polish(unmask_text(value, table))
+            for value, table in zip(translated, tables)
+        ]
+
+        CACHE.put_many(cache_target, [(texts[i], restored[k]) for k, i in enumerate(missing)])
+        for k, index in enumerate(missing):
+            cached[index] = restored[k]
 
     return {
         "t": [cached[i] for i in range(len(texts))],
